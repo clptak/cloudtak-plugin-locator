@@ -1,7 +1,8 @@
 import type { HistoryEntry, Locator } from '../lib/types.ts';
 import type { LocateFieldPayload } from '../lib/locate-form.ts';
 import { clampPingIntervalSeconds } from '../lib/locator-url.ts';
-import { std } from '@/std.ts';
+import { std } from '../lib/host.ts';
+import { saveDownload } from '../lib/download.ts';
 
 type ApiOk<T> = { ok: true } & T;
 type ApiErr = { ok: false; error?: string; message?: string };
@@ -210,9 +211,9 @@ export async function manualPing(baseUrl: string, id: string): Promise<string> {
 }
 
 export async function downloadLocatorReport(id: string): Promise<void> {
-    await std(`/api/takportal/locate/locators/${encodeURIComponent(id)}/report.pdf`, {
-        download: 'locate-report.pdf',
-    });
+    const res = await std(`/api/takportal/locate/locators/${encodeURIComponent(id)}/report.pdf`);
+    if (!(res instanceof Response)) throw new Error('The server did not return a report.');
+    await saveDownload(await res.blob(), 'locate-report.pdf');
 }
 
 export async function listHistory(

@@ -1,46 +1,10 @@
+<!-- Body of the desktop float pane. CloudTAK supplies the frame (api.float). -->
 <template>
-    <FloatingPane
-        :uid='uid'
-        @close='emit("close")'
-    >
-        <template #header>
-            <div
-                class='mx-2 text-sm text-truncate d-flex align-items-center gap-2'
-                style='max-width: calc(100% - 100px);'
-            >
-                <IconDeviceMobilePin
-                    class='flex-shrink-0'
-                    :size='20'
-                    stroke='1.5'
-                />
-                <span>Locator</span>
-            </div>
-        </template>
-
-        <template #actions>
-            <PopoutPaneAction />
-            <MinimizePaneAction />
-        </template>
-
-        <div class='h-100 w-100 overflow-auto'>
-            <LocatorPane />
-        </div>
-    </FloatingPane>
+    <div class='h-100 w-100 overflow-auto'>
+        <LocatorPane />
+    </div>
 </template>
 
 <script setup lang='ts'>
-import { IconDeviceMobilePin } from '@tabler/icons-vue';
-import FloatingPane from '../../../src/components/CloudTAK/util/FloatingPane.vue';
-import MinimizePaneAction from './MinimizePaneAction.vue';
-import PopoutPaneAction from './PopoutPaneAction.vue';
 import LocatorPane from './LocatorPane.vue';
-
-defineProps({
-    uid: {
-        type: String,
-        required: true,
-    },
-});
-
-const emit = defineEmits(['close']);
 </script>

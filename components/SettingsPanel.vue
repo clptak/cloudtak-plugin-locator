@@ -156,7 +156,7 @@ async function loadGroups(): Promise<void> {
     try {
         const listed = await listUserChannels();
         if (!listed) {
-            groupWarning.value = 'TAK channels are still loading. Close settings and open them again.';
+            groupWarning.value = 'TAK channels could not be loaded. Close settings and open them again.';
             return;
         }
         groups.value = listed;

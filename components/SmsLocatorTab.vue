@@ -47,7 +47,7 @@
                     class='mt-3'
                     :model-value='store.showHistoryOnMap'
                     label='Show locator history'
-                    description='Draws each active locator on the Locator history overlay every 15 seconds. Does not write to DataSync.'
+                    description='Draws each active locator on the map every 15 seconds. Does not write to DataSync.'
                     @update:model-value='onShowHistory'
                 />
 
@@ -104,7 +104,7 @@
 <script setup lang='ts'>
 import { computed, ref, watch } from 'vue';
 import { TablerLoading, TablerAlert, TablerInlineAlert, TablerToggle } from '@tak-ps/vue-tabler';
-import { useMapStore } from '@/stores/map.ts';
+import { coreMap } from '../lib/core.ts';
 import { useLocatorStore } from '../stores/plugin-state.ts';
 import type { LocateFieldPayload } from '../lib/locate-form.ts';
 import type { Locator } from '../lib/types.ts';
@@ -128,7 +128,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useLocatorStore();
-const mapStore = useMapStore();
+const mapStore = coreMap();
 
 const locators = ref<Locator[]>([]);
 const loading = ref(false);

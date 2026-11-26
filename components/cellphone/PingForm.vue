@@ -169,8 +169,8 @@ import {
     TablerToggle,
     TablerInlineAlert,
 } from '@tak-ps/vue-tabler';
-import { useMapStore } from '@/stores/map.ts';
-import { std } from '@/std.ts';
+import { coreMap } from '../../lib/core.ts';
+import { std } from '../../lib/host.ts';
 import { normalize_geojson } from '@tak-ps/node-cot/normalize_geojson';
 import { parseCoordinates } from '../../lib/cellphone/coordinates.ts';
 import { prepareCellPing, cellPingFeatures } from '../../lib/cellphone/cell-ping.ts';
@@ -199,7 +199,7 @@ function localDateTimeToUtcISO(local: string): string {
     return new Date().toISOString();
 }
 
-const mapStore = useMapStore();
+const mapStore = coreMap();
 type PingMode = 'ping' | 'rtt' | 'email';
 
 const mode = ref<PingMode>('ping');

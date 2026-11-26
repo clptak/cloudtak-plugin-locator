@@ -1,12 +1,19 @@
 <template>
     <TablerModal
         v-if='isModal'
+        v-model:height='sheetHeight'
         size='xl'
+        swipeable
+        :min-height='0.5'
+        @close='router.push("/")'
     >
         <div
             class='main-menu-modal-frame w-100 px-0 d-flex flex-column overflow-hidden'
         >
-            <div class='modal-header d-flex align-items-center py-2 px-2 flex-shrink-0'>
+            <div
+                class='modal-header d-flex align-items-center py-2 px-2 flex-shrink-0'
+                data-modal-swipe
+            >
                 <TablerIconButton
                     v-if='backType === "back"'
                     title='Back'
@@ -170,11 +177,11 @@ import {
 } from '@tabler/icons-vue';
 
 import { useRouter } from 'vue-router'
-import { computed } from 'vue';
-import { useAppStore } from '../../../src/stores/app.ts';
+import { computed, ref } from 'vue';
+import { isMobile } from './core.ts';
 
 const router = useRouter()
-const appStore = useAppStore();
+const sheetHeight = ref(1);
 
 const props = defineProps({
     name: {
@@ -232,7 +239,7 @@ const backType = computed(() => {
     }
 });
 
-const isModal = computed(() => props.standalone && appStore.isMobileDetected);
+const isModal = computed(() => props.standalone && isMobile.value);
 </script>
 
 <style scoped>
@@ -240,8 +247,8 @@ const isModal = computed(() => props.standalone && appStore.isMobileDetected);
  * The status bar inset is subtracted twice to keep the centered modal's top edge
  * clear of the transparent native status bar. */
 .main-menu-modal-frame {
-    height: calc(100dvh - 2rem - 2 * var(--status-bar-height, 0px));
-    max-height: calc(100dvh - 2rem - 2 * var(--status-bar-height, 0px));
+    height: calc((100dvh - 2rem - 2 * var(--status-bar-height, 0px)) * var(--tblr-modal-sheet, 1));
+    max-height: calc((100dvh - 2rem - 2 * var(--status-bar-height, 0px)) * var(--tblr-modal-sheet, 1));
 }
 
 /*

@@ -4,3 +4,4 @@ node_modules/
 
 # Private VPS / ops notes (not for the public repo)
 docs/
+dist/

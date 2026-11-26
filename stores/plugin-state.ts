@@ -1,5 +1,4 @@
-import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import type { PluginSettings } from '../lib/types.ts';
 import { loadSharedPortal as fetchSharedPortal } from '../lib/portal-source.ts';
 
@@ -18,7 +17,7 @@ function readShowHistoryOnMap(): boolean {
     }
 }
 
-export const useLocatorStore = defineStore('locator-plugin', () => {
+function createState() {
     const settings = ref<PluginSettings>({ ...DEFAULT_SETTINGS });
     const enabled = ref(false);
     const showHistoryOnMap = ref(readShowHistoryOnMap());
@@ -80,4 +79,12 @@ export const useLocatorStore = defineStore('locator-plugin', () => {
         loadSharedPortal,
         hasTakPortalUrl,
     };
-});
+}
+
+// One object for the whole plugin, shared with the pop-out window. A runtime bundle
+// cannot define a store in CloudTAK's Pinia.
+const state = reactive(createState());
+
+export function useLocatorStore(): typeof state {
+    return state;
+}

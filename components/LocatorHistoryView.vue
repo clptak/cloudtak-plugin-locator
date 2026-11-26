@@ -86,9 +86,8 @@
 </template>
 
 <script setup lang='ts'>
-import { computed } from 'vue';
 import { TablerLoading, TablerAlert } from '@tak-ps/vue-tabler';
-import { useAppStore } from '@/stores/app.ts';
+import { isMobile } from '../lib/core.ts';
 import type { HistoryEntry, Locator } from '../lib/types.ts';
 
 defineProps<{
@@ -98,8 +97,6 @@ defineProps<{
     error?: Error;
 }>();
 
-const appStore = useAppStore();
-const isMobile = computed(() => appStore.isMobileDetected);
 
 function formatTime(at: string): string {
     try {

@@ -1,5 +1,4 @@
-import GroupManager from '@/base/group.ts';
-import { std } from '@/std.ts';
+import { std } from './host.ts';
 import { accessFromSavedChannels } from './portal-access.ts';
 import { normalizeTakPortalBaseUrl } from './locator-url.ts';
 
@@ -82,14 +81,20 @@ export function assertPortalUrl(raw: string): string {
 }
 
 /**
- * Channel names CloudTAK already stored.
- * Null when that cache is not ready.
- * A second live GET /api/marti/group races CloudTAK's own group sync and
- * often dies at the 20s client timeout, which replaced the SMS tab.
+ * The user's channel names, from the server's cached list as CloudTAK's own group
+ * sync reads it. Null when it cannot be loaded; an uncached request has been seen
+ * to time out, so it is not waited on for long.
  */
 export async function listUserChannels(): Promise<string[] | null> {
-    if (!await GroupManager.hydrated()) return null;
-    const rows = await GroupManager.list();
+    let rows: { name?: unknown }[];
+    try {
+        const res = await std('/api/marti/group?useCache=true', { timeout: 8000 }) as { data?: { name?: unknown }[] };
+        if (!Array.isArray(res.data)) return null;
+        rows = res.data;
+    } catch (err) {
+        console.warn('[locator-plugin] channel list unavailable:', err);
+        return null;
+    }
     const names = new Set<string>();
     for (const row of rows) {
         if (typeof row.name === 'string' && row.name.trim()) names.add(row.name.trim());

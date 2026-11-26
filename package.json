@@ -1,6 +1,9 @@
 {
     "name": "cloudtak-plugin-locator",
-    "version": "0.1.0",
+    "version": "0.2.0",
+    "cloudtak": {
+        "name": "Locator"
+    },
     "description": "CloudTAK plugin: cellphone ping, TAK Portal SMS locator, and portal settings",
     "type": "module",
     "private": true,
@@ -10,6 +13,7 @@
     },
     "scripts": {
         "lint": "eslint .",
+        "bundle": "node $HOME/.claude/skills/cloudtak-plugin-bundle/scripts/build.mjs .",
         "typecheck": "vue-tsc --noEmit"
     },
     "peerDependencies": {

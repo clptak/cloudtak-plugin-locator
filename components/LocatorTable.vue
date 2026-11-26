@@ -142,9 +142,8 @@
 </template>
 
 <script setup lang='ts'>
-import { computed } from 'vue';
 import { TablerBorder } from '@tak-ps/vue-tabler';
-import { useAppStore } from '@/stores/app.ts';
+import { isMobile } from '../lib/core.ts';
 import type { Locator } from '../lib/types.ts';
 import LocatorRowActions from './LocatorRowActions.vue';
 
@@ -176,8 +175,6 @@ const emit = defineEmits<{
     delete: [locator: Locator];
 }>();
 
-const appStore = useAppStore();
-const isMobile = computed(() => appStore.isMobileDetected);
 
 function formatInterval(seconds: number): string {
     if (seconds === 0) return 'One-time';

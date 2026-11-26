@@ -1,8 +1,6 @@
-import type { Pinia } from 'pinia';
 import type { Feature, FeatureCollection } from 'geojson';
-import { useMapStore } from '@/stores/map.ts';
-import Overlay from '@/base/overlay-class.ts';
-import OverlayManager from '@/base/overlay.ts';
+import type { PluginAPI } from '@tak-ps/cloudtak';
+import { coreMap } from './core.ts';
 import { listHistory, listLocators } from '../api/tak-portal-client.ts';
 import { useLocatorStore } from '../stores/plugin-state.ts';
 import type { HistoryEntry, Locator } from './types.ts';
@@ -19,9 +17,45 @@ import {
 const POLL_INTERVAL_MS = 15_000;
 const FEATURE_PREFIX = 'locator-plugin';
 
-/** Internal GeoJSON overlay. -1 is CloudTAK Map Features. */
-export const LOCATOR_HISTORY_OVERLAY_ID = -2;
-const LOCATOR_HISTORY_OVERLAY_NAME = 'Locator history';
+/** Our own map source and layers. A runtime bundle cannot add a CloudTAK overlay. */
+const SOURCE = 'locator-plugin-history';
+const LAYERS = [
+    {
+        id: `${SOURCE}-line`,
+        type: 'line' as const,
+        source: SOURCE,
+        filter: ['==', ['geometry-type'], 'LineString'] as ['==', ['geometry-type'], 'LineString'],
+        paint: {
+            'line-color': ['coalesce', ['get', 'stroke'], '#ff00ff'] as ['coalesce', ['get', 'stroke'], string],
+            'line-width': ['coalesce', ['get', 'stroke-width'], 2] as ['coalesce', ['get', 'stroke-width'], number],
+        },
+    },
+    {
+        // Stays visible if the map has no image for the CoT type
+        id: `${SOURCE}-point`,
+        type: 'circle' as const,
+        source: SOURCE,
+        filter: ['==', ['geometry-type'], 'Point'] as ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 4, 'circle-color': '#ff00ff' },
+    },
+    {
+        // CloudTAK loads CoT icons into the map as layers ask for them
+        id: `${SOURCE}-icon`,
+        type: 'symbol' as const,
+        source: SOURCE,
+        filter: ['==', ['geometry-type'], 'Point'] as ['==', ['geometry-type'], 'Point'],
+        layout: {
+            'icon-image': ['get', 'icon'] as ['get', 'icon'],
+            'icon-allow-overlap': true,
+            'text-field': ['coalesce', ['get', 'callsign'], ''] as ['coalesce', ['get', 'callsign'], string],
+            'text-font': ['Open Sans Bold'],
+            'text-size': 12,
+            'text-offset': [0, 2] as [number, number],
+            'text-optional': true,
+        },
+        paint: { 'text-color': '#ffffff', 'text-halo-color': '#000000', 'text-halo-width': 1 },
+    },
+];
 
 export function locatorMapFeatureIds(locatorId: string): { pointId: string; trailId: string } {
     return {
@@ -114,20 +148,26 @@ function asOverlayFeature(norm: Feature): Feature {
 }
 
 export class LocatorHistoryMapSync {
-    private pinia: Pinia;
+    private api: PluginAPI;
     private timer: ReturnType<typeof setInterval> | null = null;
     private closed = false;
     private syncing = false;
     private lastCoordsAt = new Map<string, string | null>();
     private lastDrawn = new Map<string, Feature[]>();
+    /** What is on the map, to redraw after a basemap change */
+    private shown: Feature[] | null = null;
+    private readonly onStyle = (): void => {
+        if (this.shown) this.draw(this.shown);
+    };
 
-    constructor(pinia: Pinia) {
-        this.pinia = pinia;
+    constructor(api: PluginAPI) {
+        this.api = api;
     }
 
     start(): void {
         if (this.timer) return;
         this.closed = false;
+        this.api.map.on('style.load', this.onStyle);
         void this.syncOnce();
         this.timer = setInterval(() => {
             void this.syncOnce();
@@ -142,13 +182,14 @@ export class LocatorHistoryMapSync {
         }
         this.lastCoordsAt.clear();
         this.lastDrawn.clear();
-        void this.removeOverlay();
+        this.api.map.off('style.load', this.onStyle);
+        this.removeLayers();
     }
 
     async syncOnce(): Promise<void> {
-        const store = useLocatorStore(this.pinia);
+        const store = useLocatorStore();
         if (!store.enabled || !store.showHistoryOnMap) {
-            await this.removeOverlay();
+            this.removeLayers();
             return;
         }
         if (this.syncing) return;
@@ -156,13 +197,13 @@ export class LocatorHistoryMapSync {
         try {
             const portalUrl = store.settings.takPortalUrl.trim();
             if (!portalUrl) {
-                await this.setOverlayData([]);
+                this.draw([]);
                 return;
             }
 
             const locators = await listLocators(portalUrl);
-            if (!useLocatorStore(this.pinia).showHistoryOnMap) {
-                await this.removeOverlay();
+            if (!useLocatorStore().showHistoryOnMap) {
+                this.removeLayers();
                 return;
             }
 
@@ -205,17 +246,18 @@ export class LocatorHistoryMapSync {
                 }
             }
 
-            if (!useLocatorStore(this.pinia).showHistoryOnMap) {
-                await this.removeOverlay();
+            if (!useLocatorStore().showHistoryOnMap) {
+                this.removeLayers();
                 return;
             }
-            await this.setOverlayData(drawn);
+            if (this.closed) return;
+            this.draw(drawn);
         } catch (err) {
             console.warn('[locator-plugin] history map sync failed:', err);
         } finally {
             this.syncing = false;
-            if (this.closed || !useLocatorStore(this.pinia).showHistoryOnMap) {
-                await this.removeOverlay();
+            if (this.closed || !useLocatorStore().showHistoryOnMap) {
+                this.removeLayers();
             }
         }
     }
@@ -225,7 +267,7 @@ export class LocatorHistoryMapSync {
      * The 15-second poll does not call this.
      */
     async postLocator(portalUrl: string, locator: Locator): Promise<void> {
-        const mapStore = useMapStore(this.pinia);
+        const mapStore = coreMap();
         if (!mapStore.mission?.meta.guid) {
             throw new Error('No active mission. Open a DataSync mission before posting.');
         }
@@ -241,51 +283,36 @@ export class LocatorHistoryMapSync {
         }
     }
 
-    private async ensureOverlay(): Promise<Overlay | null> {
-        const existing = OverlayManager.loadedFrom(LOCATOR_HISTORY_OVERLAY_ID);
-        if (existing) return existing;
-
-        const mapStore = useMapStore(this.pinia);
-        if (!mapStore.isMapLoaded) return null;
-
-        const overlay = await Overlay.internal({
-            id: LOCATOR_HISTORY_OVERLAY_ID,
-            name: LOCATOR_HISTORY_OVERLAY_NAME,
-            type: 'geojson',
-        });
-        OverlayManager.appendLoaded(overlay);
-        return overlay;
-    }
-
-    private async setOverlayData(features: Feature[]): Promise<void> {
-        const overlay = await this.ensureOverlay();
-        if (!overlay) return;
-
-        const mapStore = useMapStore(this.pinia);
-        if (!mapStore.isMapLoaded) return;
-
-        const source = mapStore.map.getSource(String(LOCATOR_HISTORY_OVERLAY_ID));
-        if (!source || source.type !== 'geojson' || !('setData' in source)) return;
-
-        const collection: FeatureCollection = { type: 'FeatureCollection', features };
-        await (source as { setData(data: FeatureCollection): Promise<void> }).setData(collection);
-    }
-
-    private async removeOverlay(): Promise<void> {
-        const overlay = OverlayManager.loadedFrom(LOCATOR_HISTORY_OVERLAY_ID);
-        if (!overlay) return;
-
-        const mapStore = useMapStore(this.pinia);
-        if (!mapStore.isMapLoaded) {
-            const pos = OverlayManager.loaded.indexOf(overlay);
-            if (pos !== -1) OverlayManager.loaded.splice(pos, 1);
-            return;
-        }
-
+    private draw(features: Feature[]): void {
+        this.shown = features;
+        const map = this.api.map;
+        const data: FeatureCollection = { type: 'FeatureCollection', features };
         try {
-            await OverlayManager.deleteLoaded(overlay);
+            const source = map.getSource(SOURCE);
+            if (source && 'setData' in source) {
+                (source as { setData(next: FeatureCollection): void }).setData(data);
+            } else {
+                map.addSource(SOURCE, { type: 'geojson', data });
+            }
+            for (const layer of LAYERS) {
+                if (!map.getLayer(layer.id)) map.addLayer(layer);
+            }
         } catch (err) {
-            console.warn('[locator-plugin] history overlay remove failed:', err);
+            // The style is still loading: style.load or the next poll draws it
+            console.warn('[locator-plugin] history draw deferred:', err);
+        }
+    }
+
+    private removeLayers(): void {
+        this.shown = null;
+        const map = this.api.map;
+        try {
+            for (const layer of LAYERS) {
+                if (map.getLayer(layer.id)) map.removeLayer(layer.id);
+            }
+            if (map.getSource(SOURCE)) map.removeSource(SOURCE);
+        } catch (err) {
+            console.warn('[locator-plugin] history remove failed:', err);
         }
     }
 }

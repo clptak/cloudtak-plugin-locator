@@ -2,13 +2,13 @@ import type { App } from 'vue';
 import { defineAsyncComponent, defineComponent, h, markRaw, onMounted } from 'vue';
 import { IconDeviceMobilePin } from '@tabler/icons-vue';
 import type { PluginAPI, PluginInstance, PluginStatic } from '@tak-ps/cloudtak';
-import { useAppStore } from '@/stores/app.ts';
 import MenuTemplate from './lib/MenuTemplate.vue';
 import {
     bindFloatMinimize,
     cleanupFloatMinimize,
     openDesktopPane,
 } from './lib/floatMinimize.ts';
+import { bindCore, isMobile } from './lib/core.ts';
 import { bindPopout, closePopout } from './lib/popout.ts';
 import {
     LocatorHistoryMapSync,
@@ -18,6 +18,9 @@ import { useLocatorStore } from './stores/plugin-state.ts';
 
 const LocatorFloatShell = defineAsyncComponent(
     () => import('./components/LocatorFloatShell.vue'),
+);
+const FloatActions = defineAsyncComponent(
+    () => import('./components/FloatActions.vue'),
 );
 const LocatorPane = defineAsyncComponent(
     () => import('./components/LocatorPane.vue'),
@@ -41,19 +44,25 @@ export default class LocatorPlugin implements PluginInstance {
 
     async enable(): Promise<void> {
         const api = this.api;
-        const store = useLocatorStore(api.pinia);
+        bindCore(api);
+        const store = useLocatorStore();
         store.setEnabled(true);
-        await store.loadSharedPortal();
 
-        this.historyMapSync = new LocatorHistoryMapSync(api.pinia);
-        setLocatorHistoryMapSync(this.historyMapSync);
-        this.historyMapSync.start();
+        const sync = new LocatorHistoryMapSync(api);
+        this.historyMapSync = sync;
+        setLocatorHistoryMapSync(sync);
+        sync.start();
+
+        // Not awaited: a runtime plugin is enabled during start-up, which a slow
+        // server must not hold up
+        void store.loadSharedPortal().then(() => sync.syncOnce());
 
         bindPopout(api);
 
         bindFloatMinimize({
             api,
             shell: LocatorFloatShell as unknown as HostFloatComponent,
+            actions: FloatActions as unknown as HostFloatComponent,
         });
 
         api.routes.add({
@@ -62,15 +71,14 @@ export default class LocatorPlugin implements PluginInstance {
             component: defineComponent({
                 name: 'LocatorEntry',
                 setup() {
-                    const appStore = useAppStore(api.pinia);
                     onMounted(() => {
-                        if (!appStore.isMobileDetected) {
+                        if (!isMobile.value) {
                             openDesktopPane();
                             void api.router.replace({ name: 'home' });
                         }
                     });
                     return () => {
-                        if (appStore.isMobileDetected) {
+                        if (isMobile.value) {
                             return h(MenuTemplate, { name: 'Locator' }, {
                                 header: () => [
                                     h(IconDeviceMobilePin, { size: 22, stroke: '1.5', class: 'flex-shrink-0' }),
@@ -96,7 +104,7 @@ export default class LocatorPlugin implements PluginInstance {
     }
 
     async disable(): Promise<void> {
-        const store = useLocatorStore(this.api.pinia);
+        const store = useLocatorStore();
         store.setEnabled(false);
         this.historyMapSync?.stop();
         this.historyMapSync = null;

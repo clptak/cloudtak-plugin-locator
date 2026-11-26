@@ -1,7 +1,7 @@
 import { markRaw } from 'vue';
 import type { Component } from 'vue';
 import type { PluginAPI } from '@tak-ps/cloudtak';
-import { useFloatStore } from '../../../src/stores/float.ts';
+import { coreFloat } from './core.ts';
 import { isPopoutOpen, focusPopout } from './popout.ts';
 
 export const PANE_UID = 'locator';
@@ -25,15 +25,18 @@ export const DEFAULT_GEOMETRY: PaneGeometry = {
 
 let api: PluginAPI | null = null;
 let shellComponent: HostFloatComponent | null = null;
+let actionsComponent: HostFloatComponent | null = null;
 let savedGeometry: PaneGeometry | null = null;
 let minimized = false;
 
 export function bindFloatMinimize(opts: {
     api: PluginAPI;
     shell: HostFloatComponent;
+    actions: HostFloatComponent;
 }): void {
     api = opts.api;
     shellComponent = opts.shell;
+    actionsComponent = opts.actions;
 }
 
 export function isMinimized(): boolean {
@@ -47,7 +50,7 @@ function requireApi(): PluginAPI {
 
 function readGeometry(): PaneGeometry {
     const pluginApi = requireApi();
-    const pane = useFloatStore(pluginApi.pinia).panes.get(PANE_UID);
+    const pane = pluginApi.float.has(PANE_UID) ? coreFloat().panes.get(PANE_UID) : undefined;
     if (!pane) return { ...(savedGeometry ?? DEFAULT_GEOMETRY) };
     return {
         x: pane.x,
@@ -62,12 +65,11 @@ function showFloat(geometry: PaneGeometry): void {
     if (!shellComponent) {
         throw new Error('floatMinimize shell not configured');
     }
-    // Use the float store directly (not api.float.add) so we can supply a custom
-    // FloatingPane shell — api.float always wraps FloatingGeneric.
-    useFloatStore(pluginApi.pinia).add({
+    pluginApi.float.add({
         uid: PANE_UID,
         name: 'Locator',
         component: markRaw(shellComponent),
+        actions: actionsComponent ? markRaw(actionsComponent) : undefined,
         width: geometry.width,
         height: geometry.height,
         x: geometry.x,
@@ -77,7 +79,7 @@ function showFloat(geometry: PaneGeometry): void {
 
 export function fitDesktopPaneWidth(contentWidth: number): void {
     if (!api || contentWidth < 280) return;
-    const pane = useFloatStore(api.pinia).panes.get(PANE_UID);
+    const pane = coreFloat().panes.get(PANE_UID);
     if (!pane) return;
     if (Math.abs(pane.width - contentWidth) < 2) return;
     pane.width = contentWidth;
