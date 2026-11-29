@@ -1,6 +1,7 @@
 {
     "name": "cloudtak-plugin-locator",
-    "version": "0.2.0",
+    "version": "0.2.1",
+    "homepage": "https://github.com/clptak/cloudtak-plugin-locator",
     "cloudtak": {
         "name": "Locator"
     },
